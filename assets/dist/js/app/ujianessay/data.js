@@ -122,7 +122,8 @@ $(document).ready(function () {
         $(this).attr('disabled', 'disabled').children().addClass('fa-spin');
         $.ajax({
             url: base_url+'ujianessay/refresh_token/' + id,
-            type: 'get',
+            type: 'post',
+            data: {},
             dataType: 'json',
             success: function (data) {
                 if (data.status) {

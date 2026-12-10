@@ -1,19 +1,16 @@
 <?php
 defined('BASEPATH') or exit('No direct script access allowed');
 
-class Mahasiswa extends CI_Controller
+class Mahasiswa extends MY_Controller
 {
 
 	public function __construct()
 	{
 		parent::__construct();
-		if (!$this->ion_auth->logged_in()) {
-			redirect('auth');
-		} else if ((!$this->ion_auth->is_admin()) && (!$this->ion_auth->in_group('spp'))) {
-			show_error('Hanya Administrator yang diberi hak untuk mengakses halaman ini, <a href="' . base_url('dashboard') . '">Kembali ke menu awal</a>', 403, 'Akses Terlarang');
-		}
+		$this->wajib_peran('admin', 'spp');
 		$this->load->library(['datatables', 'form_validation']); // Load Library Ignited-Datatables
 		$this->load->model('Master_model', 'master');
+		$this->load->model('Users_model', 'users');
 		$this->form_validation->set_error_delimiters('', '');
 	}
 
@@ -144,79 +141,63 @@ class Mahasiswa extends CI_Controller
 		}
 	}
 	
-	public function semuanyahhh(){
-		for($i=1;$i<=1235;$i++){
-				$id = $i;
-		$data = $this->master->getMahasiswaById($id);
-			$nama = explode(' ', $data->nama);
-				$first_name = $nama[0];
-		$last_name = end($nama);
-
-		$username = $data->nim;
-		$password = $data->nim;
-		$email = $data->email;
+	/**
+	 * Membuat akun login siswa. Password = NIS (sesuai pola yang dipakai sekolah).
+	 */
+	private function buat_akun($mhs)
+	{
+		$nama = explode(' ', $mhs->nama);
+		$password = $mhs->nim;
 		$additional_data = [
-			'first_name'	=> $first_name,
-			'last_name'		=> $last_name
+			'first_name'	=> $nama[0],
+			'last_name'		=> end($nama)
 		];
-		$group = array('3'); // Sets user to dosen.
 
-		if ($this->ion_auth->username_check($username)) {
-			$data = [
-				'status' => false,
-				'msg'	 => 'Username tidak tersedia (sudah digunakan).'
-			];
-		} else if ($this->ion_auth->email_check($email)) {
-			$data = [
-				'status' => false,
-				'msg'	 => 'Email tidak tersedia (sudah digunakan).'
-			];
-		} else {
-			$this->ion_auth->register($username, $password, $email, $additional_data, $group);
-			$data = [
-				'status'	=> true,
-				'msg'	 => 'User berhasil dibuat. NIP digunakan sebagai password pada saat login.'
-			];
+		if ($this->ion_auth->username_check($mhs->nim)) {
+			return ['status' => false, 'msg' => 'Username tidak tersedia (sudah digunakan).'];
 		}
+		if ($this->ion_auth->email_check($mhs->email)) {
+			return ['status' => false, 'msg' => 'Email tidak tersedia (sudah digunakan).'];
 		}
-		echo "Ok";
+		if (!$this->ion_auth->register($mhs->nim, $password, $mhs->email, $additional_data, ['3'])) {
+			return ['status' => false, 'msg' => 'Akun gagal dibuat.'];
+		}
+		return ['status' => true, 'msg' => 'User berhasil dibuat. NIS digunakan sebagai password pada saat login.'];
 	}
 
 	public function create_user()
 	{
-		$id = $this->input->get('id', true);
-		$data = $this->master->getMahasiswaById($id);
-		$nama = explode(' ', $data->nama);
-		$first_name = $nama[0];
-		$last_name = end($nama);
+		$this->wajib_post();
+		$mhs = $this->master->getMahasiswaById($this->input->post('id', true));
+		$this->output_json($mhs ? $this->buat_akun($mhs) : ['status' => false, 'msg' => 'Data siswa tidak ditemukan.']);
+	}
 
-		$username = $data->nim;
-		$password = $data->nim;
-		$email = $data->email;
-		$additional_data = [
-			'first_name'	=> $first_name,
-			'last_name'		=> $last_name
-		];
-		$group = array('3'); // Sets user to dosen.
+	/**
+	 * Membuat akun untuk semua siswa yang belum punya akun.
+	 */
+	public function buat_semua_akun()
+	{
+		$this->wajib_post();
+		set_time_limit(0);
 
-		if ($this->ion_auth->username_check($username)) {
-			$data = [
-				'status' => false,
-				'msg'	 => 'Username tidak tersedia (sudah digunakan).'
-			];
-		} else if ($this->ion_auth->email_check($email)) {
-			$data = [
-				'status' => false,
-				'msg'	 => 'Email tidak tersedia (sudah digunakan).'
-			];
-		} else {
-			$this->ion_auth->register($username, $password, $email, $additional_data, $group);
-			$data = [
-				'status'	=> true,
-				'msg'	 => 'User berhasil dibuat. NIP digunakan sebagai password pada saat login.'
-			];
+		$dibuat = 0;
+		$gagal = [];
+		foreach ($this->db->get('mahasiswa')->result() as $mhs) {
+			if ($this->ion_auth->username_check($mhs->nim)) {
+				continue;
+			}
+			$hasil = $this->buat_akun($mhs);
+			if ($hasil['status']) {
+				$dibuat++;
+			} else {
+				$gagal[] = $mhs->nim . ': ' . $hasil['msg'];
+			}
 		}
-		$this->output_json($data);
+
+		$this->output_json([
+			'status' => true,
+			'msg'	 => $dibuat . ' akun dibuat.' . ($gagal ? ' Gagal: ' . implode('; ', $gagal) : '')
+		]);
 	}
 
 	public function import($import_data = null)

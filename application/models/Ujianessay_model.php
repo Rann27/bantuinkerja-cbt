@@ -28,6 +28,15 @@ class Ujianessay_model extends CI_Model {
         return $this->datatables->generate();
     }
 
+    public function ujianUntukKelas($id_ujian, $kelas_id)
+    {
+        return $this->db->from('m_ujian_essay a')
+            ->join('kelas_dosen c', 'a.dosen_id = c.dosen_id')
+            ->where('a.id_ujian_essay', $id_ujian)
+            ->where('c.kelas_id', $kelas_id)
+            ->count_all_results() > 0;
+    }
+
     public function getUjianById($id)
     {
         $this->db->select('*');

@@ -4,14 +4,17 @@ defined('BASEPATH') or exit('No direct script access allowed');
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
-class HasilUjian extends CI_Controller
+class HasilUjian extends MY_Controller
 {
 
 	public function __construct()
 	{
 		parent::__construct();
-		if (!$this->ion_auth->logged_in()) {
-			redirect('auth');
+		// cetak() hanya mengalihkan siswa ke daftar ujian; selain itu khusus admin & dosen
+		if ($this->router->fetch_method() === 'cetak') {
+			$this->wajib_login();
+		} else {
+			$this->wajib_peran('admin', 'dosen');
 		}
 
 		$this->load->library(['datatables']); // Load Library Ignited-Datatables
@@ -29,6 +32,18 @@ class HasilUjian extends CI_Controller
 		$this->output->set_content_type('application/json')->set_output($data);
 	}
 
+	/**
+	 * Admin boleh mengakses semua ujian; dosen hanya ujian miliknya sendiri.
+	 */
+	private function wajib_akses_ujian($id)
+	{
+		$ujian = $this->ujian->getUjianById($id);
+		$boleh = $ujian && ($this->ion_auth->is_admin() || $ujian->nip === $this->user->username);
+		if (!$boleh) {
+			show_error('Anda tidak memiliki hak untuk mengakses ujian ini, <a href="' . base_url('hasilujian') . '">Kembali</a>', 403, 'Akses Terlarang');
+		}
+	}
+
 	public function data()
 	{
 		$nip_dosen = null;
@@ -42,6 +57,7 @@ class HasilUjian extends CI_Controller
 
 	public function NilaiMhs($id)
 	{
+		$this->wajib_akses_ujian($id);
 		$this->ujian->finalisasiKedaluwarsa(['ujian_id' => $id]);
 		$this->output_json($this->ujian->HslUjianById($id, true), false);
 	}
@@ -60,6 +76,7 @@ class HasilUjian extends CI_Controller
 
 	public function detail($id)
 	{
+		$this->wajib_akses_ujian($id);
 		$this->ujian->finalisasiKedaluwarsa(['ujian_id' => $id]);
 		$ujian  = $this->ujian->getUjianById($id);
 		$nilai  = $this->ujian->bandingNilai($id);
@@ -101,6 +118,7 @@ class HasilUjian extends CI_Controller
 	{
 		$this->load->library('Pdf');
 
+		$this->wajib_akses_ujian($id);
 		$this->ujian->finalisasiKedaluwarsa(['ujian_id' => $id]);
 		$ujian = $this->ujian->getUjianById($id);
 		$nilai = $this->ujian->bandingNilai($id);
@@ -117,6 +135,7 @@ class HasilUjian extends CI_Controller
 
 	public function cetakexcel($id)
 	{
+		$this->wajib_akses_ujian($id);
 		$this->ujian->finalisasiKedaluwarsa(['ujian_id' => $id]);
 		$ujian = $this->ujian->getUjianById($id);
 		$nilai = $this->ujian->bandingNilai($id);
@@ -170,8 +189,10 @@ class HasilUjian extends CI_Controller
 
 	public function resetujian()
 	{
-		$chk = $this->input->get('siswa');
-		$ujian = $this->input->get('ujian');
+		$this->wajib_post();
+		$chk = $this->input->post('siswa', true);
+		$ujian = $this->input->post('ujian', true);
+		$this->wajib_akses_ujian($ujian);
 		if (!$chk) {
 			$this->output_json(['status' => false]);
 		} else {
@@ -184,7 +205,8 @@ class HasilUjian extends CI_Controller
 
 	public function cektidakikut()
 	{
-		$id	  	= $this->input->get('idujian');
+		$id	  	= $this->input->get('idujian', true);
+		$this->wajib_akses_ujian($id);
 		$data 	= $this->ujian->carisiswa($id);
 		$ujian  = $this->ujian->getUjianById($id);
 

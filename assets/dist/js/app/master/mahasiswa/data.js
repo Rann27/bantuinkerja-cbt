@@ -176,19 +176,46 @@ $(document).ready(function () {
 
     $.ajax({
       url: base_url + "mahasiswa/create_user",
-      data: "id=" + id,
-      type: "GET",
+      data: { id: id },
+      type: "POST",
       success: function (response) {
         if (response.msg) {
           var title = response.status ? "Berhasil" : "Gagal";
           var type = response.status ? "success" : "error";
-
+          Swal({
+            title: title,
+            text: response.msg,
+            type: type
+          });
         }
         reload_ajax();
       }
     });
   });
 });
+
+function buat_semua_akun() {
+  Swal({
+    title: "Buat akun semua siswa?",
+    text: "Akun dibuat untuk siswa yang belum punya akun. Password ada di kartu peserta.",
+    type: "question",
+    showCancelButton: true,
+    confirmButtonText: "Buat"
+  }).then(result => {
+    if (result.value) {
+      $.ajax({
+        url: base_url + "mahasiswa/buat_semua_akun",
+        type: "POST",
+        data: {},
+        dataType: "json",
+        success: function (response) {
+          Swal({ title: "Selesai", text: response.msg, type: "success" });
+          reload_ajax();
+        }
+      });
+    }
+  });
+}
 
 function bulk_delete() {
   if ($("#mahasiswa tbody tr .check:checked").length == 0) {

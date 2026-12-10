@@ -1,17 +1,14 @@
 <?php
 defined('BASEPATH') or exit('No direct script access allowed');
 
-class Kelas extends CI_Controller
+class Kelas extends MY_Controller
 {
 
 	public function __construct()
 	{
 		parent::__construct();
-		if (!$this->ion_auth->logged_in()) {
-			redirect('auth');
-		} else if ($this->ion_auth->is_admin() && $this->ion_auth->in_group('spp')) {
-			show_error('Hanya Administrator yang diberi hak untuk mengakses halaman ini, <a href="' . base_url('dashboard') . '">Kembali ke menu awal</a>', 403, 'Akses Terlarang');
-		}
+		// SPP hanya butuh data referensi; perubahan data khusus admin
+		$this->wajib_peran(...($this->router->fetch_method() === 'kelas_by_jurusan' ? ['admin', 'spp'] : ['admin']));
 		$this->load->library(['datatables', 'form_validation']); // Load Library Ignited-Datatables
 		$this->load->model('Master_model', 'master');
 		$this->form_validation->set_error_delimiters('', '');

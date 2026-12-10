@@ -7,7 +7,6 @@ $(document).ready(function () {
         if (token === '') {
             Swal('Gagal', 'Token harus diisi', 'error');
         } else {
-            var key = $('#id_ujian').data('key');
             $.ajax({
                 url: base_url + 'ujian/cektoken/',
                 type: 'POST',
@@ -20,10 +19,10 @@ $(document).ready(function () {
                     Swal({
                         "type": result.status ? "success" : "error",
                         "title": result.status ? "Berhasil" : "Gagal",
-                        "text": result.status ? "Token Benar" : "Token Salah"
+                        "text": result.status ? "Token Benar" : result.msg
                     }).then((data) => {
                         if(result.status){
-                            location.href = base_url + 'ujian/?key=' + key;
+                            location.href = base_url + 'ujian/?key=' + result.key;
                         }
                     });
                 }

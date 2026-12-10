@@ -1,15 +1,11 @@
 <?php
 defined('BASEPATH') OR exit('No direct script access allowed');
 
-class Settings extends CI_Controller {
+class Settings extends MY_Controller {
 
 	public function __construct(){
 		parent::__construct();
-		if (!$this->ion_auth->logged_in()){
-			redirect('auth');
-		}else if(!$this->ion_auth->is_admin()){
-            show_error('Hanya Admin yang boleh mengakses halaman ini', 403, 'Akses dilarang');
-		}
+		$this->wajib_peran('admin');
 		$this->load->model('Settings_model', 'settings');
 	}
 	

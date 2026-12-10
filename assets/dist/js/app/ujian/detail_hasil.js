@@ -147,8 +147,8 @@ $(document).ready(function () {
 
         $.ajax({
             url: base_url + "hasilujian/resetujian",
-            data: "siswa=" + id + "&ujian=" + idujian,
-            type: "GET",
+            data: { siswa: id, ujian: idujian },
+            type: "POST",
             success: function (response) {
                 if (response.status == true) {
                     Swal({
@@ -174,8 +174,8 @@ $(document).ready(function () {
 
         $.ajax({
             url: base_url + "ujian/akumulasikan",
-            data: "ujianid=" + id_hasil_ujian,
-            type: "GET",
+            data: { ujianid: id_hasil_ujian },
+            type: "POST",
             success: function (response) {
                 if (response.status == true) {
                     Swal({

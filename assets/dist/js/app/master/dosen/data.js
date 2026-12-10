@@ -170,8 +170,8 @@ $(document).ready(function() {
 
     $.ajax({
       url: base_url + "dosen/create_user",
-      data: "id=" + id,
-      type: "GET",
+      data: { id: id },
+      type: "POST",
       success: function(response) {
         if (response.msg) {
           var title = response.status ? "Berhasil" : "Gagal";

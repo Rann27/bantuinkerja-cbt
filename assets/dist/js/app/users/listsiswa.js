@@ -57,8 +57,8 @@ $(document).ready(function () {
         var status = $(this).data("status");
         $.ajax({
             url: base_url + "users/ubahstatus",
-            data: "id=" + id + "&status=" + status,
-            type: "GET",
+            data: { id: id, status: status },
+            type: "POST",
             success: function (response) {
                 if (response.status == true) {
                     Swal({
@@ -234,15 +234,21 @@ function hapus(id) {
         confirmButtonText: "Hapus!"
     }).then(result => {
         if (result.value) {
-            $.getJSON(base_url + "users/delete/" + id, function (data) {
-                Swal({
-                    title: data.status ? "Berhasil" : "Gagal",
-                    text: data.status
-                        ? "User berhasil dihapus"
-                        : "User gagal dihapus",
-                    type: data.status ? "success" : "error"
-                });
-                reload_ajax();
+            $.ajax({
+                url: base_url + "users/delete/" + id,
+                type: "POST",
+                data: {},
+                dataType: "json",
+                success: function (data) {
+                    Swal({
+                        title: data.status ? "Berhasil" : "Gagal",
+                        text: data.status
+                            ? "User berhasil dihapus"
+                            : "User gagal dihapus",
+                        type: data.status ? "success" : "error"
+                    });
+                    reload_ajax();
+                }
             });
         }
     });

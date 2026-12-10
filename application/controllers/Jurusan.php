@@ -6,18 +6,14 @@ use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use PhpOffice\PhpSpreadsheet\Writer\Xls;
 use PhpOffice\PhpSpreadsheet\Writer\Csv;
 
-class Jurusan extends CI_Controller
+class Jurusan extends MY_Controller
 {
 
 	public function __construct()
 	{
 		parent::__construct();
-		if (!$this->ion_auth->logged_in()) {
-			redirect('auth');
-		} 
-		else if ($this->ion_auth->is_admin() && $this->ion_auth->in_group('spp')) {
-			show_error('Hanya Administrator yang diberi hak untuk mengakses halaman ini, <a href="' . base_url('dashboard') . '">Kembali ke menu awal</a>', 403, 'Akses Terlarang');
-		}
+		// SPP hanya butuh data referensi; perubahan data khusus admin
+		$this->wajib_peran(...(in_array($this->router->fetch_method(), ['load_jurusan', 'jurusan_by_kelas'], true) ? ['admin', 'spp'] : ['admin']));
 		$this->load->library(['datatables', 'form_validation']); // Load Library Ignited-Datatables
 		$this->load->model('Master_model', 'master');
 		$this->form_validation->set_error_delimiters('', '');

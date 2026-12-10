@@ -1,13 +1,11 @@
 <?php
 defined('BASEPATH') OR exit('No direct script access allowed');
 
-class Dashboard extends CI_Controller {
+class Dashboard extends MY_Controller {
 
 	public function __construct(){
 		parent::__construct();
-		if (!$this->ion_auth->logged_in()){
-			redirect('auth');
-		}
+		$this->wajib_login();
 		$this->load->model('Dashboard_model', 'dashboard');
 		$this->user = $this->ion_auth->user()->row();
 	}

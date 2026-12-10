@@ -7,7 +7,6 @@ $(document).ready(function () {
         if (token === '') {
             Swal('Gagal', 'Token harus diisi', 'error');
         } else {
-            var key = $('#id_ujian').data('key');
             // console.log(token);
             $.ajax({
                 url: base_url + 'ujianessay/cektoken/',
@@ -18,14 +17,13 @@ $(document).ready(function () {
                 },
                 cache: false,
                 success: function (result) {
-                    console.log(key);
                     Swal({
                         "type": result.status ? "success" : "error",
                         "title": result.status ? "Berhasil" : "Gagal",
-                        "text": result.status ? "Token Benar" : "Token Salah"
+                        "text": result.status ? "Token Benar" : result.msg
                     }).then((data) => {
                         if(result.status){
-                            location.href = base_url + 'ujianessay/?key=' + key;
+                            location.href = base_url + 'ujianessay/?key=' + result.key;
                         }
                     });
                 }

@@ -1,7 +1,7 @@
 <?php
 defined('BASEPATH') or exit('No direct script access allowed');
 
-class Ujian extends CI_Controller
+class Ujian extends MY_Controller
 {
 
 	public $mhs, $user;
@@ -9,9 +9,7 @@ class Ujian extends CI_Controller
 	public function __construct()
 	{
 		parent::__construct();
-		if (!$this->ion_auth->logged_in()) {
-			redirect('auth');
-		}
+		$this->wajib_login();
 		$this->load->library(['datatables', 'form_validation']); // Load Library Ignited-Datatables
 		$this->load->helper('my');
 		$this->load->model('Master_model', 'master');
@@ -198,6 +196,15 @@ class Ujian extends CI_Controller
 
 	public function refresh_token($id)
 	{
+		$this->akses_dosen();
+		$this->wajib_post();
+
+		$ujian = $this->ujian->getUjianById($id);
+		$dosen = $this->ujian->getIdDosen($this->user->username);
+		if (!$ujian || !$dosen || $ujian->dosen_id != $dosen->id_dosen) {
+			return $this->output_json(['status' => false, 'msg' => 'Ujian ini bukan milik Anda']);
+		}
+
 		$this->load->helper('string');
 		$data['token'] = strtoupper(random_string('alpha', 5));
 		// $data['token'] = "YZAEO";
@@ -239,6 +246,7 @@ class Ujian extends CI_Controller
 	public function token($id)
 	{
 		$this->akses_mahasiswa();
+		$this->wajib_ujian_kelas($id);
 		$user = $this->ion_auth->user()->row();
 
 		$data = [
@@ -246,35 +254,54 @@ class Ujian extends CI_Controller
 			'judul'		=> 'Ujian',
 			'subjudul'	=> 'Token Ujian',
 			'mhs' 		=> $this->ujian->getIdMahasiswa($user->username),
-			'ujian'		=> $this->ujian->getUjianById($id),
-			'encrypted_id' => urlencode($this->encryption->encrypt($id))
+			'ujian'		=> $this->ujian->getUjianById($id)
 		];
 		$this->load->view('_templates/topnav/_header.php', $data);
 		$this->load->view('ujian/token');
 		$this->load->view('_templates/topnav/_footer.php');
 	}
 
+	/**
+	 * Memeriksa token. Bila benar, izin mulai dicatat di session dan kunci lembar soal baru
+	 * diberikan di sini (tidak lagi tertulis di HTML halaman token).
+	 */
 	public function cektoken()
 	{
-		$id = $this->input->post('id_ujian', true);
-		$token = $this->input->post('token', true);
+		$this->akses_mahasiswa();
+		$id = (int) $this->input->post('id_ujian', true);
+		$token = (string) $this->input->post('token', true);
+		$this->wajib_ujian_kelas($id);
 		$cek = $this->ujian->getUjianById($id);
 
-		$data['status'] = $token === $cek->token ? TRUE : FALSE;
-		$this->output_json($data);
+		$alasan = $this->ujian->alasanTidakBisaMulai($cek);
+		if ($alasan !== null) {
+			return $this->output_json(['status' => false, 'msg' => $alasan]);
+		}
+		if (!hash_equals((string) $cek->token, $token)) {
+			return $this->output_json(['status' => false, 'msg' => 'Token Salah']);
+		}
+
+		$izin = $this->session->userdata('izin_ujian') ?: [];
+		$izin[$id] = time();
+		$this->session->set_userdata('izin_ujian', $izin);
+
+		$this->output_json(['status' => true, 'key' => urlencode($this->encryption->encrypt($id))]);
 	}
 
-	public function encrypt()
+	/**
+	 * Ujian harus ada dan ditujukan untuk kelas siswa yang login.
+	 */
+	private function wajib_ujian_kelas($id)
 	{
-		$id = $this->input->post('id', true);
-		$key = urlencode($this->encryption->encrypt($id));
-		// $decrypted = $this->encryption->decrypt(rawurldecode($key));
-		$this->output_json(['key' => $key]);
+		if (!$this->mhs || !$this->ujian->ujianUntukKelas($id, $this->mhs->kelas_id)) {
+			show_error('Ujian ini tidak tersedia untuk kelas Anda, <a href="' . base_url('ujian/list') . '">Kembali ke daftar ujian</a>', 403, 'Akses Terlarang');
+		}
 	}
 
 	public function lanjutkanujian()
 	{
-		$id = $this->input->get('key', true);
+		$this->akses_mahasiswa();
+		$id = (int) $this->input->get('key', true);
 		$key = urlencode($this->encryption->encrypt($id));
 		redirect('ujian/?key=' . $key, 'refresh');
 	}
@@ -284,11 +311,13 @@ class Ujian extends CI_Controller
 	{
 		$this->akses_mahasiswa();
 		$key = $this->input->get('key', true);
-		$id  = $this->encryption->decrypt(rawurldecode($key));
+		$id  = (int) $this->encryption->decrypt(rawurldecode($key));
+		if (!$id) {
+			redirect('ujian/list');
+		}
+		$this->wajib_ujian_kelas($id);
 
 		$ujian 		= $this->ujian->getUjianById($id);
-		$soal 		= $this->ujian->getSoal($id);
-		$soal_essay = $this->ujian->getSoalEssay($id);
 
 		$mhs		= $this->mhs;
 		$h_ujian 	= $this->ujian->HslUjian($id, $mhs->id_mahasiswa);
@@ -297,6 +326,19 @@ class Ujian extends CI_Controller
 		$cek_sudah_ikut = $h_ujian->num_rows();
 
 		if ($cek_sudah_ikut < 1) {
+			// Memulai ujian baru: wajib sudah lolos token & masih dalam jadwal.
+			// Melanjutkan ujian yang sudah berjalan (refresh/crash) tidak perlu token lagi.
+			$izin = $this->session->userdata('izin_ujian') ?: [];
+			if (!isset($izin[$id])) {
+				redirect('ujian/token/' . $id);
+			}
+			if ($this->ujian->alasanTidakBisaMulai($ujian, 300) !== null) {
+				redirect('ujian/list');
+			}
+			unset($izin[$id]);
+			$this->session->set_userdata('izin_ujian', $izin);
+
+			$soal = $this->ujian->getSoal($id);
 			$soal_urut_ok 	= array();
 			$i = 0;
 			foreach ($soal as $s) {
@@ -340,12 +382,13 @@ class Ujian extends CI_Controller
 				'tgl_selesai'	=> $waktu_selesai,
 				'status'		=> 'Y'
 			];
-			$this->master->create('h_ujian', $input);
+			$this->ujian->buatHasilUjian($input);
 
 			// Setelah insert wajib refresh dulu
-			redirect('ujian/?key=' . urlencode($key), 'location', 301);
+			redirect('ujian/?key=' . urlencode($key));
 		}
 
+		$soal_essay = $this->ujian->getSoalEssay($id);
 		$q_soal = $h_ujian->row(); //ambil hasil ujian
 
 		// Ujian sudah selesai / waktu habis: nilai dari jawaban tersimpan, jangan tampilkan lembar soal lagi
@@ -534,11 +577,10 @@ class Ujian extends CI_Controller
 
 	public function akumulasikan()
 	{
-		if (!$this->ion_auth->is_admin() && !$this->ion_auth->in_group('dosen')) {
-			show_error('Hanya admin dan dosen yang dapat mengakumulasi nilai', 403, 'Akses Terlarang');
-		}
+		$this->wajib_peran('admin', 'dosen');
+		$this->wajib_post();
 
-		$tes = $this->ujian->getTesById((int) $this->input->get('ujianid'));
+		$tes = $this->ujian->getTesById((int) $this->input->post('ujianid', true));
 		if (!$tes) {
 			return $this->output_json(['status' => false, 'msg' => 'Data ujian tidak ditemukan']);
 		}

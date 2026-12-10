@@ -1,15 +1,13 @@
 <?php
 defined('BASEPATH') or exit('No direct script access allowed');
 
-class Users extends CI_Controller
+class Users extends MY_Controller
 {
 
 	public function __construct()
 	{
 		parent::__construct();
-		if (!$this->ion_auth->logged_in()) {
-			redirect('auth');
-		}
+		$this->wajib_login();
 		$this->load->library(['datatables', 'form_validation']); // Load Library Ignited-Datatables
 		$this->load->model('Users_model', 'users');
 		$this->load->model('Master_model', 'master');
@@ -53,6 +51,14 @@ class Users extends CI_Controller
 
 	public function edit($id)
 	{
+		// Admin: semua akun. SPP: akun siswa. Lainnya: hanya akun sendiri.
+		$boleh = $this->ion_auth->is_admin()
+			|| (int) $id === (int) $this->ion_auth->get_user_id()
+			|| ($this->ion_auth->in_group('spp') && $this->ion_auth->in_group('mahasiswa', $id));
+		if (!$boleh) {
+			show_error('Anda tidak memiliki hak untuk mengakses halaman ini, <a href="' . base_url('dashboard') . '">Kembali ke menu awal</a>', 403, 'Akses Terlarang');
+		}
+
 		$level = $this->ion_auth->get_users_groups($id)->result();
 		$data = [
 			'user' 		=> $this->ion_auth->user()->row(),
@@ -172,6 +178,7 @@ class Users extends CI_Controller
 	public function delete($id)
 	{
 		$this->is_admin();
+		$this->wajib_post();
 		$data['status'] = $this->ion_auth->delete_user($id) ? true : false;
 		$this->output_json($data);
 	}
@@ -209,8 +216,16 @@ class Users extends CI_Controller
 
 	public function ubahstatus()
 	{
-		$id 	= $this->input->get('id', true);
-		$status = $this->input->get('status', true);
+		$this->wajib_peran('admin', 'spp');
+		$this->wajib_post();
+
+		$id 	= $this->input->post('id', true);
+		$status = $this->input->post('status', true);
+
+		// SPP hanya mengatur status akun siswa
+		if (!$this->ion_auth->is_admin() && !$this->ion_auth->in_group('mahasiswa', $id)) {
+			return $this->output_json(['status' => false, 'msg' => 'Hanya akun siswa yang bisa diubah']);
+		}
 
 		if ($status == 1) {
 			$input = [

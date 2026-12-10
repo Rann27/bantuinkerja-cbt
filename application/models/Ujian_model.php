@@ -6,6 +6,46 @@ class Ujian_model extends CI_Model
     // Kelonggaran setelah tgl_selesai untuk request simpan yang masih di jalan (jaringan lambat)
     const TOLERANSI_DETIK = 30;
 
+    /**
+     * Apakah ujian ini ditujukan untuk kelas tersebut (guru pembuatnya mengajar kelas itu).
+     */
+    public function ujianUntukKelas($id_ujian, $kelas_id)
+    {
+        return $this->db->from('m_ujian a')
+            ->join('kelas_dosen c', 'a.dosen_id = c.dosen_id')
+            ->where('a.id_ujian', $id_ujian)
+            ->where('c.kelas_id', $kelas_id)
+            ->count_all_results() > 0;
+    }
+
+    /**
+     * Alasan ujian belum/tidak bisa dimulai saat ini, atau null bila bisa dimulai.
+     * $toleransi: kelonggaran detik setelah batas terlambat (jeda antara cek token dan buka soal).
+     */
+    public function alasanTidakBisaMulai($ujian, $toleransi = 0)
+    {
+        if ((string) $ujian->status_ujian !== '1') {
+            return 'Ujian sedang dinonaktifkan.';
+        }
+        if (time() < strtotime($ujian->tgl_mulai)) {
+            return 'Ujian belum dimulai.';
+        }
+        if (time() > strtotime($ujian->terlambat) + $toleransi) {
+            return 'Batas waktu memulai ujian sudah lewat.';
+        }
+        return null;
+    }
+
+    /**
+     * Membuat record hasil ujian. INSERT IGNORE: bila dua request bersamaan (klik ganda),
+     * unique key (ujian_id, mahasiswa_id) membuat hanya satu record yang tersimpan.
+     */
+    public function buatHasilUjian($input)
+    {
+        $sql = $this->db->set($input)->get_compiled_insert('h_ujian');
+        return $this->db->query(preg_replace('/^INSERT INTO/', 'INSERT IGNORE INTO', $sql));
+    }
+
     public function getTesById($id_tes)
     {
         return $this->db->get_where('h_ujian', ['id' => $id_tes])->row();

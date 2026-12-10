@@ -1,15 +1,13 @@
 <?php
 defined('BASEPATH') or exit('No direct script access allowed');
 
-class Kartu extends CI_Controller
+class Kartu extends MY_Controller
 {
 
     public function __construct()
     {
         parent::__construct();
-        if (!$this->ion_auth->logged_in()) {
-            redirect('auth');
-        }
+        $this->wajib_peran('admin');
         $this->load->library(['datatables', 'form_validation']); // Load Library Ignited-Datatables
         $this->load->model('Users_model', 'users');
         $this->load->model('Master_model', 'master');
@@ -17,20 +15,16 @@ class Kartu extends CI_Controller
         $this->form_validation->set_error_delimiters('', '');
     }
 
-    public function is_admin()
-    {
-        if (!$this->ion_auth->is_admin()) {
-            show_error('Hanya Administrator yang diberi hak untuk mengakses halaman ini, <a href="' . base_url('dashboard') . '">Kembali ke menu awal</a>', 403, 'Akses Terlarang');
-        }
-    }
-
-
     public function kartupeserta()
     {
+        $this->wajib_post();
         $this->load->library('Pdf');
-        $id_kelas     = $this->input->post('id_kelas');
+        $id_kelas     = $this->input->post('id_kelas', true);
         $dataku     = $this->master->getMahasiswaByKelas($id_kelas);
-        $namafile     = 'Kartu Peserta Ujian Kelas ' . $dataku[0]->nama_kelas . ' ' . $dataku[0]->nama_jurusan;
+        if (empty($dataku)) {
+            show_error('Tidak ada siswa di kelas ini, <a href="' . base_url('users') . '">Kembali</a>', 404, 'Data Kosong');
+        }
+        $namafile    = 'Kartu Peserta Ujian Kelas ' . $dataku[0]->nama_kelas . ' ' . $dataku[0]->nama_jurusan;
 
         $pdf = new TCPDF('P', 'mm', 'Letter', true);
         $pdf->SetCreator('SMK PGRI 2 KEDIRI');

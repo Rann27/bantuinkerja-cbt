@@ -1,7 +1,7 @@
 <?php
 defined('BASEPATH') or exit('No direct script access allowed');
 
-class Ujianessay extends CI_Controller
+class Ujianessay extends MY_Controller
 {
 
     public $mhs, $user;
@@ -9,9 +9,7 @@ class Ujianessay extends CI_Controller
     public function __construct()
     {
         parent::__construct();
-        if (!$this->ion_auth->logged_in()) {
-            redirect('auth');
-        }
+        $this->wajib_login();
         $this->load->library(['datatables', 'form_validation']); // Load Library Ignited-Datatables
         $this->load->helper('my');
         $this->load->model('Master_model', 'master');
@@ -193,6 +191,15 @@ class Ujianessay extends CI_Controller
 
     public function refresh_token($id)
     {
+        $this->akses_dosen();
+        $this->wajib_post();
+
+        $ujian = $this->ujianessay->getUjianById($id);
+        $dosen = $this->ujianessay->getIdDosen($this->ion_auth->user()->row()->username);
+        if (!$ujian || !$dosen || $ujian->dosen_id != $dosen->id_dosen) {
+            return $this->output_json(['status' => false, 'msg' => 'Ujian ini bukan milik Anda']);
+        }
+
         $this->load->helper('string');
         $data['token_essay'] = strtoupper(random_string('alpha', 5));
         $refresh = $this->master->update('m_ujian_essay', $data, 'id_ujian_essay', $id);
@@ -229,6 +236,7 @@ class Ujianessay extends CI_Controller
     public function token($id)
     {
         $this->akses_mahasiswa();
+        $this->wajib_ujian_kelas($id);
         $user = $this->ion_auth->user()->row();
 
         $data = [
@@ -236,8 +244,7 @@ class Ujianessay extends CI_Controller
             'judul'        => 'Ujian Essay',
             'subjudul'     => 'Token Ujian Essay',
             'mhs'          => $this->ujianessay->getIdMahasiswa($user->username),
-            'ujian'        => $this->ujianessay->getUjianById($id),
-            'encrypted_id' => urlencode($this->encryption->encrypt($id))
+            'ujian'        => $this->ujianessay->getUjianById($id)
         ];
         $this->load->view('_templates/topnav/_header.php', $data);
         $this->load->view('ujianessay/token');
@@ -246,19 +253,42 @@ class Ujianessay extends CI_Controller
 
     public function cektoken()
     {
-        $id = $this->input->post('id_ujian', true);
-        $token = $this->input->post('token', true);
+        $this->akses_mahasiswa();
+        $id = (int) $this->input->post('id_ujian', true);
+        $token = (string) $this->input->post('token', true);
+        $this->wajib_ujian_kelas($id);
         $cek = $this->ujianessay->getUjianById($id);
 
-        $data['status'] = $token === $cek->token_essay ? TRUE : FALSE;
-        $this->output_json($data);
+        if (time() < strtotime($cek->tgl_mulai_essay) || time() > strtotime($cek->tgl_akhir_essay)) {
+            return $this->output_json(['status' => false, 'msg' => 'Di luar jadwal ujian.']);
+        }
+        if (!hash_equals((string) $cek->token_essay, $token)) {
+            return $this->output_json(['status' => false, 'msg' => 'Token Salah']);
+        }
+
+        $izin = $this->session->userdata('izin_ujian_essay') ?: [];
+        $izin[$id] = time();
+        $this->session->set_userdata('izin_ujian_essay', $izin);
+
+        $this->output_json(['status' => true, 'key' => urlencode($this->encryption->encrypt($id))]);
+    }
+
+    private function wajib_ujian_kelas($id)
+    {
+        if (!$this->mhs || !$this->ujianessay->ujianUntukKelas($id, $this->mhs->kelas_id)) {
+            show_error('Ujian ini tidak tersedia untuk kelas Anda, <a href="' . base_url('ujianessay/list') . '">Kembali ke daftar ujian</a>', 403, 'Akses Terlarang');
+        }
     }
 
     public function index()
     {
         $this->akses_mahasiswa();
         $key = $this->input->get('key', true);
-        $id  = $this->encryption->decrypt(rawurldecode($key));
+        $id  = (int) $this->encryption->decrypt(rawurldecode($key));
+        if (!$id) {
+            redirect('ujianessay/list');
+        }
+        $this->wajib_ujian_kelas($id);
 
         $ujian         = $this->ujianessay->getUjianById($id);
         $soal         = $this->ujianessay->getSoal($id);
@@ -269,6 +299,14 @@ class Ujianessay extends CI_Controller
         $cek_sudah_ikut = $h_ujian->num_rows();
 
         if ($cek_sudah_ikut < 1) {
+            // Memulai ujian baru wajib sudah lolos token
+            $izin = $this->session->userdata('izin_ujian_essay') ?: [];
+            if (!isset($izin[$id])) {
+                redirect('ujianessay/token/' . $id);
+            }
+            unset($izin[$id]);
+            $this->session->set_userdata('izin_ujian_essay', $izin);
+
             $soal_urut_ok     = array();
             $i = 0;
             foreach ($soal as $s) {
@@ -303,7 +341,7 @@ class Ujianessay extends CI_Controller
             $this->master->create('h_ujian_essay', $input);
 
             // Setelah insert wajib refresh dulu
-            redirect('ujianessay/?key=' . urlencode($key), 'location', 301);
+            redirect('ujianessay/?key=' . urlencode($key));
         }
         // echo "Hallo";
 
